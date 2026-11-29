@@ -1,5 +1,5 @@
 /* W·Timer service worker — cache del app shell + libreria de Excel */
-const CACHE = 'wtimer-v53';
+const CACHE = 'wtimer-ipad-v54';
 const SHELL = [
   './',
   './index.html',
