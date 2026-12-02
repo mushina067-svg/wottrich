@@ -1,5 +1,5 @@
 /* Wottrich (iPad) — service worker: guarda todo el paquete para usarlo sin internet */
-const CACHE = 'wottrich-ipad-v12';
+const CACHE = 'wottrich-ipad-v13';
 
 const SHELL = [
   './',

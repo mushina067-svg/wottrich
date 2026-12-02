@@ -144,7 +144,9 @@ const TOOLS = [
   { id:'nutricion', ac:'var(--purple)', glyph:'\u{1F963}', title:'Calculadora nutricional',
     desc:'Metabolismo basal, requerimiento calórico, macronutrientes, distribución por comidas y guía de alimentos de referencia para el reporte.' },
   { id:'crono', ac:'var(--green)', glyph:'\u23F1', title:'Cronómetro simple',
-    desc:'Cronómetro de uso general con partida con voz o sin sonido, vueltas y exportación de tiempos a Excel.' }
+    desc:'Cronómetro de uso general con partida con voz o sin sonido, vueltas y exportación de tiempos a Excel.' },
+  { id:'ncaa', url:'https://boost-my-dev.lovable.app/ncaa', ac:'var(--blue)', glyph:'\u{1F393}', title:'Rumbo NCAA',
+    desc:'Compara tus marcas con equipos universitarios de EE. UU. (D1, D2, D3), convierte a yardas y muestra el grado de oportunidad. Necesita internet.' }
 ];
 
 const grid = document.getElementById('grid');
@@ -158,7 +160,7 @@ TOOLS.forEach((t) => {
     '<div class="top"><div class="glyph">' + t.glyph + '</div><h2>' + t.title + '</h2></div>' +
     '<p>' + t.desc + '</p>' +
     '<div class="go">Abrir &rarr;</div>';
-  b.addEventListener('click', () => { location.href = './apps/' + t.id + '/'; });
+  b.addEventListener('click', () => { location.href = t.url || ('./apps/' + t.id + '/'); });
   grid.appendChild(b);
 });
 
