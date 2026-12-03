@@ -5501,12 +5501,102 @@ function gymClearAdjustAll(){
 function gymInit(){
   gymAdjLoad();
   gymPctLoad();
-  gymCurrentWeek = gymGetCurrentWeek();
+  gymCurrentWeek = (typeof gymPlan!=='undefined'&&gymPlan==='m3') ? gymM3CurrentWeek() : gymGetCurrentWeek();
   gymCurrentDay = gymGetDayOfWeek();
 }
 
+
+// ── GYM M3 — desde martes 5 enero 2027 ──────────────────────────────────────
+// Método: +2 kg por semana en ambas cargas durante 3 semanas; la 4.ª semana es
+// descarga con los pesos iniciales; la 5.ª continúa desde la 3.ª + 2 kg.
+var GYM_M3_START = new Date(2027, 0, 4); // lunes de la semana del martes 5 ene 2027
+var GYM_M3_END = new Date(2027, 1, 28); // domingo: fin del plan
+var GYM_M3_WEEKS = 8;
+function gymM3Kg(base, w){
+  var pos = w % 4, block = Math.floor(w / 4);
+  if(pos === 3) return base;
+  return Math.round((base + 2*(block*3 + pos))*2)/2;
+}
+var GYM_M3_DAYS = {
+  martes:[
+    {name:"Press de banca", sets:[{n:2,r:2,kg:85,d:4},{n:2,r:4,kg:75,d:3}]},
+    {name:"Power snatch", sets:[{n:2,r:2,kg:60,d:4},{n:2,r:4,kg:50,d:3}]},
+    {name:"Clean and jerk", sets:[{n:2,r:2,kg:60,d:4},{n:2,r:4,kg:50,d:3}]},
+    {name:"Sentadilla con barra", sets:[{n:2,r:2,kg:85,d:4},{n:2,r:4,kg:75,d:3}]},
+    {name:"Roller (core)", sets:[{n:3,r:15,d:2}]}
+  ],
+  jueves:[
+    {name:"Dominadas lastradas", sets:[{n:2,r:2,kg:27.5,d:4},{n:2,r:4,kg:20,d:3}]},
+    {name:"Remo en polea baja", sets:[{n:2,r:4,kg:83,d:4},{n:2,r:8,kg:73,d:3}]},
+    {name:"Clean and power", sets:[{n:2,r:2,kg:60,d:4},{n:2,r:4,kg:50,d:3}]},
+    {name:"Encogimiento de hombros", sets:[{n:4,r:6,kg:100,d:3}]},
+    {name:"Roller (core)", sets:[{n:3,r:15,d:2}]}
+  ]
+};
+var gymPlan = "m3", gymM3Day = "";
+function gymMaxWeek(){ return gymPlan==="m3" ? GYM_M3_WEEKS-1 : 20; }
+function gymM3CurrentWeek(){
+  var t=new Date(); t.setHours(0,0,0,0);
+  var d=Math.floor((t-GYM_M3_START)/(7*24*3600*1000));
+  return Math.max(0, Math.min(d, GYM_M3_WEEKS-1));
+}
+function gymSetPlan(pl){
+  gymPlan = pl;
+  gymCurrentWeek = pl==="m3" ? gymM3CurrentWeek() : gymGetCurrentWeek();
+  gymRender();
+}
+function gymPlanTabs(){
+  var el=document.getElementById("gym-plan-tabs");
+  if(!el){
+    el=document.createElement("div"); el.id="gym-plan-tabs";
+    el.style.cssText="display:flex;gap:5px;margin-bottom:10px;";
+    var nav=document.getElementById("gym-week-nav"); nav.parentNode.insertBefore(el, nav);
+  }
+  var b=function(id,l){var on=gymPlan===id;return '<button onclick="gymSetPlan(\''+id+'\')" style="flex:1;padding:7px 4px;border-radius:var(--rs);font-size:11px;cursor:pointer;font-family:inherit;border:.5px solid '+(on?"var(--gb)":"var(--b2)")+';background:'+(on?"var(--gd)":"var(--surf2)")+';color:'+(on?"var(--gt)":"var(--muted)")+';">'+l+'</button>';};
+  el.innerHTML=b("m3","Plan 2027 · 5 ene – 28 feb")+b("m2","Plan anterior (M2)");
+  var adj=document.getElementById("gym-adj-toggle");
+  if(adj&&adj.parentNode) adj.parentNode.style.display = gymPlan==="m3" ? "none" : "flex";
+  if(gymPlan==="m3"){ var ap=document.getElementById("gym-adj-panel"); if(ap) ap.style.display="none"; }
+}
+function gymRenderM3(){
+  var w=gymCurrentWeek, months=["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+  var tue=new Date(GYM_M3_START); tue.setDate(tue.getDate()+w*7+1);
+  var thu=new Date(tue); thu.setDate(thu.getDate()+2);
+  var f=function(d){return d.getDate()+" "+months[d.getMonth()];};
+  var desc=(w%4===3);
+  document.getElementById("gym-week-label").textContent="S"+(w+1)+" · "+f(tue)+" – "+f(thu);
+  document.getElementById("gym-week-phase").innerHTML='<span style="color:'+(desc?"var(--at)":"var(--gt)")+'">'+(desc?"Descarga · pesos iniciales":"Carga · +2 kg por semana")+'</span>';
+  if(!gymM3Day){ var dw=new Date().getDay(); gymM3Day = (dw===4||dw===5||dw===6) ? "jueves" : "martes"; }
+  var tabs=document.getElementById("gym-day-tabs"); tabs.innerHTML="";
+  [["martes","Martes · "+f(tue)],["jueves","Jueves · "+f(thu)]].forEach(function(x){
+    var on=gymM3Day===x[0], btn=document.createElement("button"); btn.textContent=x[1];
+    btn.style.cssText="flex:1;padding:8px 4px;border-radius:var(--rs);font-size:11px;cursor:pointer;font-family:inherit;border:.5px solid "+(on?"var(--gb)":"var(--b2)")+";background:"+(on?"var(--gd)":"var(--surf2)")+";color:"+(on?"var(--gt)":"var(--muted)")+";";
+    btn.onclick=function(){gymM3Day=x[0];gymRender();}; tabs.appendChild(btn);
+  });
+  var col={bg:"var(--bd)",txt:"var(--bt)",bd:"var(--bb)"};
+  var html= desc ? '<div style="display:inline-block;margin-bottom:10px;padding:3px 10px;border-radius:4px;font-size:11px;font-weight:600;background:var(--ad);color:var(--at);">DESC</div>' : "";
+  GYM_M3_DAYS[gymM3Day].forEach(function(ex){
+    var rows=[], maxD=0;
+    ex.sets.forEach(function(st){
+      var kg = st.kg ? gymM3Kg(st.kg, w)+" kg" : "Sin carga";
+      rows.push({label:st.n+" × "+st.r+" rep · "+st.d+" min/desc", value:kg});
+      if(st.d>maxD) maxD=st.d;
+    });
+    html += gymExCard(ex.name, col, rows, maxD, ex.name);
+    if(ex.sets.length>1 && ex.sets[1].d!==maxD){
+      html = html.replace(/<\/div>$/, "");
+      html += '<div style="padding:0 14px 12px;margin-top:-6px;"><button onclick="gymStartRest('+ex.sets[1].d*60+',\''+ex.name+'\')" style="width:100%;padding:10px;border-radius:var(--rs);border:.5px solid var(--b2);background:var(--surf2);color:var(--muted);font-size:13px;cursor:pointer;font-family:inherit;">⏱ Descanso series 3–4 ('+ex.sets[1].d+' min)</button></div></div>';
+    }
+  });
+  document.getElementById("gym-session-content").innerHTML=html;
+}
 function gymRender(){
   if(gymCurrentWeek===0 && gymCurrentDay==="") gymInit();
+  gymPlanTabs();
+  if(gymPlan==="m3"){ gymRenderM3(); return; }
+  gymRenderM2();
+}
+function gymRenderM2(){
   var wk = gymWeekKey(gymCurrentWeek);
   var phase = GYM_PHASES[wk] || {fase:"—",textColor:"var(--muted)"};
 
@@ -5820,7 +5910,7 @@ document.addEventListener("DOMContentLoaded",function(){
     if(gymCurrentWeek>0){gymCurrentWeek--;gymRender();}
   });
   document.getElementById("gym-next-week").addEventListener("click",function(){
-    if(gymCurrentWeek<20){gymCurrentWeek++;gymRender();}
+    if(gymCurrentWeek<gymMaxWeek()){gymCurrentWeek++;gymRender();}
   });
   document.getElementById("gym-rest-stop").addEventListener("click",function(){
     if(gymRestTimer){clearInterval(gymRestTimer);gymRestTimer=null;}
