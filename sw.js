@@ -1,5 +1,5 @@
 /* Wottrich (iPad) — service worker: guarda todo el paquete para usarlo sin internet */
-const CACHE = 'wottrich-ipad-v15';
+const CACHE = 'wottrich-ipad-v17';
 
 const SHELL = [
   './',
@@ -41,7 +41,10 @@ const SHELL = [
   './apps/crono/index.html',
   './apps/crono/xlsx.full.min.js',
   './apps/crono/audio-beep.wav',
-  './apps/crono/audio-voice.wav'
+  './apps/crono/audio-voice.wav',
+
+  './apps/cronocomp/',
+  './apps/cronocomp/index.html'
 ];
 
 self.addEventListener('install', (e) => {
