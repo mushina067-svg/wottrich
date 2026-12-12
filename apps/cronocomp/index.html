@@ -132,7 +132,7 @@ input,select,textarea{font-family:inherit}
   <div class="logo">⏱</div>
   <div>
     <h1>Wottrich · Crono Competencia</h1>
-    <div class="sub">Pruebas de natación · v2</div>
+    <div class="sub">Pruebas de natación · v3</div>
   </div>
   <div class="spacer"></div>
   <div class="pill mode" id="hdr-mode">Piscina 25 m</div>
@@ -262,6 +262,28 @@ function wccSplitLabels(marks,n){
     else out.push({dist:null, label:'P'+(i+1)});
   }
   return out;
+}
+
+// La llegada siempre se marca como parcial; PARAR no añade ni modifica marcas.
+function wccSplitPlan(marks,ev){
+  var selected = wccSortedMarks(marks).filter(function(d){ return d > 0 && d <= ev; });
+  var out = [];
+  if(ev >= 200){
+    selected.forEach(function(step){
+      for(var d = step; d < ev; d += step){
+        if(out.indexOf(d) < 0) out.push(d);
+      }
+    });
+  } else { out = selected; }
+  if(out.indexOf(ev) < 0) out.push(ev);
+  return wccSortedMarks(out);
+}
+function wccTakeSplit(splits,marks,ev,ms){
+  var plan = wccSplitPlan(marks,ev), dist = plan[splits.length];
+  if(dist == null) return null;
+  var split = {t:ms, dist:dist};
+  splits.push(split);
+  return split;
 }
 
 // Segmento = diferencia entre la distancia de este parcial y la del anterior.
@@ -414,7 +436,7 @@ function renderMarks(){
     (event <= 50 ? 'En 50 m se marcan 15, 25 y 35 m.' :
      event <= 100 ? 'En 100 m se pueden marcar 15, 25, 35, 50, 65, 75 y 100 m.' :
      'En 200 m o más se marcan parciales de 25 y 50 m.') +
-    ' Los elegidos: ' + (wccSortedMarks(marks).join(' · ') || 'ninguno') + '.';
+    ' Los elegidos: ' + (wccSortedMarks(marks).join(' · ') || 'ninguno') + '. Llegada: ' + event + ' m.';
 }
 function renderCard(){
   document.getElementById('tc-ev').textContent = wccEventLabel(event,style) + ' · Piscina ' + pool + ' m';
@@ -425,7 +447,7 @@ function renderCard(){
   if(S.state === 'run'){ go.textContent = '■ PARAR'; go.className = 'go stop'; }
   else if(S.state === 'done'){ go.textContent = '▶ NUEVA PRUEBA'; go.className = 'go'; }
   else { go.textContent = '▶ INICIAR'; go.className = 'go'; }
-  document.getElementById('btn-split').disabled = S.state !== 'run';
+  document.getElementById('btn-split').disabled = S.state !== 'run' || S.splits.length >= wccSplitPlan(marks,event).length;
   document.getElementById('btn-undo').disabled = S.state !== 'run' || !S.splits.length;
   document.getElementById('btn-save').disabled = S.state !== 'done' || !(S.elapsed > 0);
   document.getElementById('btn-report').disabled = S.state !== 'done' || !(S.elapsed > 0);
@@ -454,15 +476,12 @@ function tick(){
   if(S.state !== 'run'){ S.timer = 0; return; }
   var ms = performance.now() - S.startTs;
   document.getElementById('tc-time').textContent = wccFmt(ms);
-  var segs = wccSegments(S.splits), lastT = S.splits.length ? S.splits[S.splits.length-1].t : 0;
-  var lastDist = S.splits.length ? S.splits[S.splits.length-1].dist : null;
+  var segs = wccSegments(S.splits), last = segs[segs.length-1];
   var live = document.getElementById('tc-live');
-  if(lastDist != null){
-    var segMs = ms - lastT, segM = (S.splits.length ? lastDist : 0) - (S.splits.length > 1 ? S.splits[S.splits.length-2].dist : 0);
-    var v = wccSpeedMps(segM, segMs);
-    live.innerHTML = 'Tramo en curso <b>' + segM + ' m</b> · ' + wccFmt(segMs) + ' · ' + (v == null ? '—' : '<b>' + wccSpeedTxt(v) + '</b>');
+  if(last){
+    live.innerHTML = 'Último parcial <b>' + last.label + '</b> · ' + wccFmt(last.segTime) + ' · <b>' + wccSpeedTxt(wccSpeedMps(last.seg,last.segTime)) + '</b>';
   } else {
-    live.textContent = 'Cronómetro en marcha · sin parcial de referencia todavía';
+    live.textContent = 'Cronómetro en marcha · sin parciales marcados';
   }
 }
 function startLoop(){ if(!S.timer) S.timer = setInterval(tick, 40); }
@@ -490,15 +509,15 @@ function stopTest(){
 function takeSplit(){
   if(S.state !== 'run') return;
   var ms = performance.now() - S.startTs;
-  var idx = S.splits.length, m = wccSortedMarks(marks);
-  S.splits.push({ t: ms, dist: idx < m.length ? m[idx] : null });
-  renderSplits(); renderCard();
-  diag('Parcial ' + (m[idx] != null ? m[idx] + ' m' : 'P' + (idx+1)));
+  var split = wccTakeSplit(S.splits,marks,event,ms);
+  if(!split){ diag('La llegada ya está marcada'); return; }
+  renderCard(); tick();
+  diag('Parcial ' + split.dist + ' m');
 }
 function undoSplit(){
   if(S.state !== 'run' || !S.splits.length) return;
   var s = S.splits.pop();
-  renderSplits(); renderCard();
+  renderCard(); tick();
   diag('Borrado ' + (s && s.dist != null ? s.dist + ' m' : 'el último'));
 }
 function resetTest(){
