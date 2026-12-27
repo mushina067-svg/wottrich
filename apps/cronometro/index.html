@@ -658,7 +658,7 @@ body{display:flex;flex-direction:column;}
 <div class="view" id="view-config">
   <div class="scroll">
     <div class="config-hint">Cargá los tiempos de referencia de cada nadador por distancia. Se usan para calcular los tiempos objetivo y el % de intensidad automáticamente.</div>
-    <div class="slbl">Perfiles</div>
+    <div class="slbl">Nadadores</div>
     <div style="display:flex;gap:8px;margin-bottom:10px;">
       <button id="btn-export-profiles" style="flex:1;padding:10px;border-radius:var(--rs);border:.5px solid var(--gb);background:var(--gd);color:var(--gt);font-size:13px;cursor:pointer;font-family:inherit;">↓ Exportar perfiles JSON</button>
       <label id="btn-import-profiles" style="flex:1;padding:10px;border-radius:var(--rs);border:.5px solid var(--bb);background:var(--bd);color:var(--bt);font-size:13px;cursor:pointer;font-family:inherit;text-align:center;display:block;">↑ Importar perfiles JSON
@@ -2870,9 +2870,36 @@ document.getElementById("btn-reset-one").addEventListener("click",function(){
 });
 
 // ── CONFIG ────────────────────────────────────────────────────────
+function _profileKey(name){return String(name||"").trim().toLowerCase().replace(/\s+/g," ");}
+function _profileHasRefs(p){var refs=(p&&p.refs)||{};return Object.keys(refs).some(function(k){var v=refs[k];return v!==null&&v!==undefined&&String(v).trim()!=="";});}
+function _knownSwimmerNames(){
+  var known={};
+  (swimmers||[]).forEach(function(s){if(s&&s.name)known[_profileKey(s.name)]=1;});
+  (getHist()||[]).forEach(function(ss){if(!ss)return;(ss.swimmers||[]).forEach(function(s){if(s&&s.name)known[_profileKey(s.name)]=1;});});
+  return known;
+}
+function _filterSwimmerProfiles(profiles,known){
+  var out=[],removed=0;
+  (profiles||[]).forEach(function(p){
+    if(!p||!p.name){removed++;return;}
+    // Solo se ocultan perfiles vacíos que no pertenecen a un nadador actual o histórico.
+    // Los perfiles con referencias y los creados manualmente se conservan siempre.
+    if(p.isSwimmer===true||_profileHasRefs(p)||known[_profileKey(p.name)])out.push(p);
+    else removed++;
+  });
+  return{profiles:out,removed:removed};
+}
+function getSwimmerProfiles(){return _filterSwimmerProfiles(getProfiles(),_knownSwimmerNames()).profiles;}
+
 document.getElementById("btn-add-profile").addEventListener("click",addProfile);
 document.getElementById("inp-profile").addEventListener("keydown",function(e){if(e.key==="Enter")addProfile();});
-function addProfile(){var inp=document.getElementById("inp-profile");var name=inp.value.trim();if(!name)return;var profiles=getProfiles();if(!profiles.find(function(p){return p.name.toLowerCase()===name.toLowerCase();})){profiles.push({id:uid(),name:name,refs:{}});saveProfiles(profiles);}inp.value="";inp.focus();renderProfiles();}
+function addProfile(){
+  var inp=document.getElementById("inp-profile"),name=inp.value.trim();if(!name)return;
+  var profiles=getProfiles(),existing=profiles.find(function(p){return p.name.toLowerCase()===name.toLowerCase();});
+  if(!existing){profiles.push({id:uid(),name:name,refs:{},isSwimmer:true});saveProfiles(profiles);}
+  else if(!existing.isSwimmer){existing.isSwimmer=true;saveProfiles(profiles);}
+  inp.value="";inp.focus();renderProfiles();
+}
 function deleteProfile(pid){if(!confirm("¿Eliminar?"))return;saveProfiles(getProfiles().filter(function(p){return p.id!==pid;}));renderProfiles();}
 function saveProfileRefs(pid){
   var profiles=getProfiles();var p=profiles.find(function(p){return p.id===pid;});if(!p)return;if(!p.refs)p.refs={};
@@ -2881,8 +2908,8 @@ function saveProfileRefs(pid){
 }
 function toggleProfile(pid){var body=document.getElementById("pbody-"+pid);var arrow=document.getElementById("parrow-"+pid);if(!body||!arrow)return;var open=body.classList.contains("open");body.className="profile-body"+(open?"":" open");arrow.className="profile-arrow"+(open?"":" open");}
 function renderProfiles(){
-  var profiles=getProfiles();var el=document.getElementById("profile-list");
-  if(!profiles.length){el.innerHTML='<div class="empty-h">No hay perfiles. Creá uno arriba.</div>';return;}
+  var profiles=getSwimmerProfiles();var el=document.getElementById("profile-list");
+  if(!profiles.length){el.innerHTML='<div class="empty-h">No hay nadadores. Agregá uno arriba.</div>';return;}
   var html="";
   profiles.forEach(function(p){
     var cnt=Object.values(p.refs||{}).filter(function(v){return v&&v.trim();}).length;
@@ -2899,9 +2926,9 @@ function renderProfiles(){
 // ── PROFILE EXPORT / IMPORT ──────────────────────────────────────
 function exportProfiles(){
   // First save any unsaved inputs to make sure localStorage is current
-  var profiles=getProfiles();
+  var profiles=getSwimmerProfiles();
   profiles.forEach(function(p){saveProfileRefs(p.id);});
-  profiles=getProfiles();
+  profiles=getSwimmerProfiles();
   if(!profiles.length){alert("No hay perfiles para exportar. Creá al menos un perfil en Config.");return;}
   var data=profiles.map(function(p){return{name:p.name,refs:p.refs||{}};});
   var json=JSON.stringify(data,null,2);
@@ -2964,21 +2991,71 @@ function _idbGet(k,cb){_idb(function(db){if(!db)return cb(null);try{var q=db.tra
 function getHist(){if(_histCache)return JSON.parse(JSON.stringify(_histCache));try{return JSON.parse(localStorage.getItem("swim-v6")||"[]");}catch(e){return[];}}
 function _mergeHist(a,b){var m={},out=[];(a||[]).concat(b||[]).forEach(function(s){if(!s)return;var k=s.id!=null?String(s.id):JSON.stringify(s).slice(0,200);if(!m[k]){m[k]=1;out.push(s);}});return out;}
 // Al abrir: si el historial grande vive en IndexedDB, cargarlo y unirlo
-_idbGet("swim-v6",function(v){if(!v)return;try{var big=JSON.parse(v),del=getHistDel();big=big.filter(function(s){return !(s&&s.id!=null&&del.indexOf(String(s.id))>=0);});var loc=[];try{loc=JSON.parse(localStorage.getItem("swim-v6")||"[]");}catch(e){}_histCache=_mergeHist(loc,big);if(typeof renderHistory==="function")try{renderHistory();}catch(e){}}catch(e){}});function getHistDel(){try{var a=JSON.parse(localStorage.getItem("wt-hist-del")||"[]");return Array.isArray(a)?a.map(String):[];}catch(e){return[];}}
+var _histReadyResolve=null;
+var _histReady=new Promise(function(res){_histReadyResolve=res;});
+_idbGet("swim-v6",function(v){try{if(v){var big=JSON.parse(v),del=getHistDel();big=big.filter(function(s){return !(s&&s.id!=null&&del.indexOf(String(s.id))>=0);});var loc=[];try{loc=JSON.parse(localStorage.getItem("swim-v6")||"[]");}catch(e){}_histCache=_mergeHist(loc,big);if(typeof renderHistory==="function")try{renderHistory();}catch(e){}}}catch(e){}finally{if(_histReadyResolve)_histReadyResolve();}});
+function getHistDel(){try{var a=JSON.parse(localStorage.getItem("wt-hist-del")||"[]");return Array.isArray(a)?a.map(String):[];}catch(e){return[];}}
 function saveHist(h){try{
   var prev=getHist(), keep={}, del=getHistDel(), added=false;
   (h||[]).forEach(function(s){if(s&&s.id!=null)keep[String(s.id)]=1;});
   prev.forEach(function(s){var k=s&&s.id!=null?String(s.id):null;if(k&&!keep[k]&&del.indexOf(k)<0){del.push(k);added=true;}});
-  if(added){if(del.length>800)del=del.slice(-800);localStorage.setItem("wt-hist-del",JSON.stringify(del));}
-  var txt=JSON.stringify(h);_histCache=JSON.parse(txt);_idbPut("swim-v6",txt);
-  try{localStorage.setItem("swim-v6",txt);}catch(q){
+  if(added){if(del.length>800)del=del.slice(-800);try{localStorage.setItem("wt-hist-del",JSON.stringify(del));}catch(dq){}}
+  _writeHistRaw(JSON.stringify(h||[]));
+}catch(e){alert("No se pudo guardar el historial: "+e.message);}}
+function _writeHistRaw(txt,opts){
+  var arr=[];try{var p=JSON.parse(txt||"[]");if(Array.isArray(p))arr=p;}catch(e){arr=[];}
+  var clean=JSON.stringify(arr);
+  _histCache=JSON.parse(clean);
+  _idbPut("swim-v6",clean);
+  var lsWriter=(opts&&opts.rawSet)?opts.rawSet:function(k,val){localStorage.setItem(k,val);};
+  try{lsWriter("swim-v6",clean);}catch(q){
     // Memoria del navegador llena: el historial completo queda en IndexedDB (sin limite de 5 MB)
     try{localStorage.removeItem("swim-v6");}catch(z){}
     if(!sessionStorage.getItem("wt-idb-note")){sessionStorage.setItem("wt-idb-note","1");console.warn("Historial movido a IndexedDB");}
   }
-}catch(e){alert("No se pudo guardar el historial: "+e.message);}}
+  if(!(opts&&opts.fromCloud)&&typeof window!=="undefined"&&typeof window.wtNotifyCloudWrite==="function"){
+    window.wtNotifyCloudWrite("swim-v6");
+  }
+  return clean;
+}
+if(typeof window!=="undefined"){
+  window.wtHistStore={
+    ready:_histReady,
+    getRaw:function(){
+      if(_histCache!==null)return JSON.stringify(_histCache);
+      try{return localStorage.getItem("swim-v6");}catch(e){return null;}
+    },
+    setRaw:function(txt,opts){return _writeHistRaw(txt,opts);}
+  };
+}
 function updateHistTab(n){document.getElementById("tab-history").textContent="Historial"+(n>0?" ("+n+")":"");}
 var _histMode="calendar"; // "list" | "calendar"
+
+var _histBulk=false,_histSelected={};
+function _histId(s){return s&&s.id!==null&&s.id!==undefined?String(s.id):"";}
+function _histMonthOf(s){return _histDateKey(s&&s.date,s&&s.id).slice(0,7);}
+function _histIdsForMonth(h,mk){var ids=[];(h||[]).forEach(function(s){var id=_histId(s);if(id&&_histMonthOf(s)===mk)ids.push(id);});return ids;}
+function _histWithoutSelected(h,selected){return(h||[]).filter(function(s){return!selected[_histId(s)];});}
+function _histUpdateBulkBar(){
+  var n=Object.keys(_histSelected).length;
+  var count=document.getElementById("hist-bulk-count");
+  if(count)count.textContent=n+" seleccionada"+(n!==1?"s":"");
+  var del=document.getElementById("hist-btn-bulk-delete");
+  if(del){del.disabled=n===0;del.style.opacity=n===0?".5":"1";del.textContent="Borrar seleccionadas"+(n?" ("+n+")":"");}
+  document.querySelectorAll(".hist-month-check").forEach(function(m){
+    var total=0,checked=0,mk=m.dataset.month;
+    document.querySelectorAll(".hist-sel-check").forEach(function(c){if(c.dataset.month===mk){total++;if(c.checked)checked++;}});
+    m.checked=total>0&&checked===total;m.indeterminate=checked>0&&checked<total;
+  });
+}
+function _histDeleteSelected(){
+  var n=Object.keys(_histSelected).length;if(!n)return;
+  if(!confirm("¿Eliminar "+n+" sesión"+(n!==1?"es":"")+" seleccionada"+(n!==1?"s":"")+"?\n\nEsta acción no se puede deshacer."))return;
+  saveHist(_histWithoutSelected(getHist(),_histSelected));
+  _histSelected={};_histBulk=false;
+  renderHistory();
+  if(typeof window!=="undefined"&&typeof window._wtCheckQuota==="function")window._wtCheckQuota();
+}
 
 function renderHistory(){
   var hAll=getHist();updateHistTab(hAll.length);var el=document.getElementById("hist-list");
@@ -2997,12 +3074,24 @@ function renderHistory(){
   // Mode toggle bar
   var html=poolBar+'<div style="display:flex;align-items:center;gap:6px;margin-bottom:12px;">'
     +'<span class="hist-count">'+h.length+' sesión'+(h.length!==1?"es":"")+'</span>'
-    +'<div style="margin-left:auto;display:flex;gap:4px;">'
+    +'<div style="margin-left:auto;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">'
+      +'<button id="hist-btn-bulk" style="padding:5px 12px;border-radius:var(--rs);font-size:12px;cursor:pointer;font-family:inherit;border:.5px solid '+(_histBulk?"var(--rb)":"var(--b2)")+';background:'+(_histBulk?"var(--rd)":"var(--surf2)")+';color:'+(_histBulk?"var(--rt)":"var(--muted)")+';">'+(_histBulk?"Cancelar":"🗑 Borrar en bloque")+'</button>'
       +'<button id="hist-btn-calendar" style="padding:5px 12px;border-radius:var(--rs);font-size:12px;cursor:pointer;font-family:inherit;border:.5px solid '+(_histMode==="calendar"?"var(--gb)":"var(--b2)")+';background:'+(_histMode==="calendar"?"var(--gd)":"var(--surf2)")+';color:'+(_histMode==="calendar"?"var(--gt)":"var(--muted)")+';">📅 Cronograma</button>'
       +'<button id="hist-btn-list" style="padding:5px 12px;border-radius:var(--rs);font-size:12px;cursor:pointer;font-family:inherit;border:.5px solid '+(_histMode==="list"?"var(--gb)":"var(--b2)")+';background:'+(_histMode==="list"?"var(--gd)":"var(--surf2)")+';color:'+(_histMode==="list"?"var(--gt)":"var(--muted)")+';">☰ Lista</button>'
       +'<button id="hist-btn-progress" style="padding:5px 12px;border-radius:var(--rs);font-size:12px;cursor:pointer;font-family:inherit;border:.5px solid '+(_histMode==="progress"?"var(--gb)":"var(--b2)")+';background:'+(_histMode==="progress"?"var(--gd)":"var(--surf2)")+';color:'+(_histMode==="progress"?"var(--gt)":"var(--muted)")+';">📈 Progresión</button>'
     +'</div>'
   +'</div>';
+  if(_histBulk){
+    html+='<div class="hist-toolbar" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 10px;margin-bottom:12px;border:.5px solid var(--rb);border-radius:var(--rs);background:var(--rd);">'
+      +'<span id="hist-bulk-count" style="font-size:12px;color:var(--rt);font-weight:600;">0 seleccionadas</span>'
+      +'<span style="font-size:11px;color:var(--muted);">Piscina '+_histPool+' m</span>'
+      +'<div style="margin-left:auto;display:flex;gap:5px;flex-wrap:wrap;">'
+        +'<button id="hist-btn-bulk-all" style="padding:5px 10px;border-radius:var(--rs);border:.5px solid var(--b2);background:var(--surf2);color:var(--text);font-size:12px;cursor:pointer;font-family:inherit;">Seleccionar todo</button>'
+        +'<button id="hist-btn-bulk-none" style="padding:5px 10px;border-radius:var(--rs);border:.5px solid var(--b2);background:var(--surf2);color:var(--text);font-size:12px;cursor:pointer;font-family:inherit;">Ninguna</button>'
+        +'<button id="hist-btn-bulk-delete" disabled style="padding:5px 10px;border-radius:var(--rs);border:.5px solid var(--rb);background:var(--rd);color:var(--rt);font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;">Borrar seleccionadas</button>'
+      +'</div>'
+    +'</div>';
+  }
 
   if(_histMode==="calendar"){
     html+=renderHistCalendar(h);
@@ -3017,8 +3106,28 @@ function renderHistory(){
   el.querySelectorAll(".hist-pool-btn").forEach(function(b){b.addEventListener("click",function(){_histPool=parseInt(b.dataset.pool);renderHistory();});});
   document.getElementById("hist-btn-calendar").addEventListener("click",function(){_histMode="calendar";renderHistory();});
   document.getElementById("hist-btn-list").addEventListener("click",function(){_histMode="list";renderHistory();});
-  var _hbp=document.getElementById("hist-btn-progress");if(_hbp)_hbp.addEventListener("click",function(){_histMode="progress";renderHistory();});
+  var _hbp=document.getElementById("hist-btn-progress");if(_hbp)_hbp.addEventListener("click",function(){_histMode="progress";_histBulk=false;_histSelected={};renderHistory();});
 
+  var _hbb=document.getElementById("hist-btn-bulk");
+  if(_hbb)_hbb.addEventListener("click",function(){_histBulk=!_histBulk;if(!_histBulk)_histSelected={};renderHistory();});
+  var _hba=document.getElementById("hist-btn-bulk-all");
+  if(_hba)_hba.addEventListener("click",function(){h.forEach(function(s){var id=_histId(s);if(id)_histSelected[id]=1;});renderHistory();});
+  var _hbn=document.getElementById("hist-btn-bulk-none");
+  if(_hbn)_hbn.addEventListener("click",function(){_histSelected={};renderHistory();});
+  var _hbd=document.getElementById("hist-btn-bulk-delete");
+  if(_hbd)_hbd.addEventListener("click",_histDeleteSelected);
+  el.querySelectorAll(".hist-sel-check").forEach(function(chk){
+    chk.addEventListener("change",function(){if(this.checked)_histSelected[this.dataset.id]=1;else delete _histSelected[this.dataset.id];_histUpdateBulkBar();});
+  });
+  el.querySelectorAll(".hist-month-check").forEach(function(chk){
+    chk.addEventListener("change",function(){
+      var mk=this.dataset.month,on=this.checked;
+      _histIdsForMonth(h,mk).forEach(function(id){if(on)_histSelected[id]=1;else delete _histSelected[id];});
+      el.querySelectorAll(".hist-sel-check").forEach(function(c){if(c.dataset.month===mk)c.checked=on;});
+      _histUpdateBulkBar();
+    });
+  });
+  if(_histBulk)_histUpdateBulkBar();
   el.querySelectorAll(".del-btn").forEach(function(btn){
     btn.addEventListener("click",function(){
       var sid=parseInt(this.dataset.id);
@@ -3835,6 +3944,7 @@ function renderHistCalendar(h){
     var sessionCount=byMonth[mk].reduce(function(t,dk){return t+byDay[dk].length;},0);
     html+='<div style="margin-bottom:20px;">';
     html+='<div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:8px;display:flex;align-items:center;gap:8px;">'
+      +(_histBulk?'<input type="checkbox" class="hist-month-check" data-month="'+mk+'" aria-label="Mes completo: '+esc(mLabel)+'" title="Seleccionar todo el mes" style="width:16px;height:16px;accent-color:var(--red);">':'')
       +esc(mLabel)+'<span style="font-size:10px;color:var(--faint);">'+sessionCount+' sesión'+(sessionCount!==1?"es":"")+'</span>'
     +'</div>';
 
@@ -3890,6 +4000,7 @@ function renderHistCalendar(h){
 
         html+='<div style="'+(ei>0?"border-top:.5px solid var(--b1);":"")+'padding:0;">'
           +'<div style="display:flex;align-items:center;gap:8px;padding:6px 14px;background:var(--surf);">'
+            +(_histBulk&&session.id!=null?'<input type="checkbox" class="hist-sel-check" data-id="'+esc(String(session.id))+'" data-month="'+mk+'" aria-label="Seleccionar sesión '+esc(_histDayLabel(dk)+(timeStr?' '+timeStr:''))+'" '+(_histSelected[String(session.id)]?'checked':'')+' style="width:16px;height:16px;accent-color:var(--red);flex-shrink:0;">':'')
             +'<div style="flex:1;">'
               +(timeStr?'<span style="font-size:10px;font-family:var(--mono);color:var(--muted);">⏱ '+timeStr+'</span>':'')
               +(session.sessionType?'<span style="font-size:11px;color:var(--bt);margin-left:'+(timeStr?"8":"0")+'px;">'+esc(session.sessionType)+'</span>':'')
@@ -3927,6 +4038,7 @@ function renderHistList(h){
     }).join('');
     html+='<div class="hist-block">'
       +'<div class="hist-hdr">'
+        +(_histBulk&&session.id!=null?'<input type="checkbox" class="hist-sel-check" data-id="'+esc(String(session.id))+'" data-month="'+_histMonthOf(session)+'" aria-label="Seleccionar sesión '+esc(session.date||_histDayLabel(_histDateKey(session.date,session.id)))+'" '+(_histSelected[String(session.id)]?'checked':'')+' style="width:16px;height:16px;accent-color:var(--red);flex-shrink:0;">':'')
         +'<div>'
           +'<span class="hist-date">'+session.date+'</span>'
           +(session.sessionType?'<span style="font-size:11px;color:var(--bt);margin-left:8px;">'+esc(session.sessionType)+'</span>':'')
@@ -3972,7 +4084,7 @@ function reloadFromStorage(){
     });
     if(busy) return false;
     var raw=null; try{ raw=localStorage.getItem("swim-sessions-draft"); }catch(e){}
-    if(raw){ swimmers=[]; selId=null; loadSavedSessions(); }
+    if(raw){ swimmers=[]; selId=null; loadSavedSessions(); if(currentTab()==="timer"){renderMiniCards();updateGlobalBtns();clearMP();} }
   }catch(e){ console.warn("reloadFromStorage", e); }
   try{ updateHistTab(getHist().length); }catch(e){}
   return true;
@@ -6665,10 +6777,33 @@ function closeEditModal(){document.getElementById("edit-session-modal").style.di
 
   // Marca de tiempo local en cada escritura + auto-subida
   var _set = LS.setItem.bind(LS);
+  function safeSet(k, v){
+    try{ _set(k, v); return true; }catch(e){ return false; }
+  }
+  function readKey(k){
+    if(k === "swim-v6" && window.wtHistStore) return window.wtHistStore.getRaw();
+    return LS.getItem(k);
+  }
+  function writeKeyFromCloud(k, v){
+    if(k === "swim-v6" && window.wtHistStore){
+      window.wtHistStore.setRaw(v, { fromCloud: true, rawSet: _set });
+      return true;
+    }
+    return safeSet(k, v);
+  }
+  function waitHistReady(){
+    return (window.wtHistStore && window.wtHistStore.ready) ? window.wtHistStore.ready : Promise.resolve();
+  }
+  window.wtNotifyCloudWrite = function(k){
+    if(!applying && CLOUD_KEYS.indexOf(k) >= 0){
+      safeSet(mtimeKey(k), Date.now().toString());
+      schedulePush();
+    }
+  };
   LS.setItem = function(k, v){
     _set(k, v);
     if(!applying && CLOUD_KEYS.indexOf(k) >= 0){
-      _set(mtimeKey(k), Date.now().toString());
+      safeSet(mtimeKey(k), Date.now().toString());
       schedulePush();
     }
   };
@@ -6737,45 +6872,50 @@ function closeEditModal(){document.getElementById("edit-session-modal").style.di
     var c = client();
     if(!c || !user) return Promise.resolve();
     if(!silent) status("Subiendo\u2026");
-    return c.from("wt_state").select("key,value,updated_at").eq("user_id", user.id).then(function(pre){
+    return waitHistReady().then(function(){
+      return c.from("wt_state").select("key,value,updated_at").eq("user_id", user.id);
+    }).then(function(pre){
       var remote = {};
       if(!pre.error) (pre.data||[]).forEach(function(r){ remote[r.key] = r; });
       var adopted = [];
       var rows = [];
       applying = true;
-      // Primero las claves que se fusionan (borrados + historial)
-      MERGE_KEYS.forEach(function(k){
-        var r = remote[k];
-        var local = LS.getItem(k);
-        if(local === null && !r) return;
-        var merged = mergeKey(k, local, r ? r.value : null);
-        if(merged !== local){ _set(k, merged); adopted.push(k); }
-        _set(mtimeKey(k), Date.now().toString());
-        if(!r || r.value !== merged){
-          rows.push({ user_id: user.id, key: k, value: merged, updated_at: new Date().toISOString() });
-        }
-      });
-      CLOUD_KEYS.forEach(function(k){
-        if(MERGE_KEYS.indexOf(k) >= 0) return;
-        var local = LS.getItem(k);
-        if(local === null) return;
-        var r = remote[k];
-        var localT = localMtime(k);
-        var remoteT = r ? new Date(r.updated_at).getTime() : 0;
-        if(r && remoteT > localT){
-          if(r.value !== local) _set(k, r.value);
-          _set(mtimeKey(k), remoteT.toString());
-          adopted.push(k);
-          return;
-        }
-        rows.push({
-          user_id: user.id,
-          key: k,
-          value: local,
-          updated_at: new Date(localT || Date.now()).toISOString()
+      try{
+        // Primero las claves que se fusionan (borrados + historial)
+        MERGE_KEYS.forEach(function(k){
+          var r = remote[k];
+          var local = readKey(k);
+          if(local === null && !r) return;
+          var merged = mergeKey(k, local, r ? r.value : null);
+          if(merged !== local){ writeKeyFromCloud(k, merged); adopted.push(k); }
+          safeSet(mtimeKey(k), Date.now().toString());
+          if(!r || r.value !== merged){
+            rows.push({ user_id: user.id, key: k, value: merged, updated_at: new Date().toISOString() });
+          }
         });
-      });
-      applying = false;
+        CLOUD_KEYS.forEach(function(k){
+          if(MERGE_KEYS.indexOf(k) >= 0) return;
+          var local = LS.getItem(k);
+          if(local === null) return;
+          var r = remote[k];
+          var localT = localMtime(k);
+          var remoteT = r ? new Date(r.updated_at).getTime() : 0;
+          if(r && remoteT > localT){
+            if(r.value !== local) safeSet(k, r.value);
+            safeSet(mtimeKey(k), remoteT.toString());
+            adopted.push(k);
+            return;
+          }
+          rows.push({
+            user_id: user.id,
+            key: k,
+            value: local,
+            updated_at: new Date(localT || Date.now()).toISOString()
+          });
+        });
+      }finally{
+        applying = false;
+      }
       if(!rows.length){
         status("Sin cambios para subir" + (adopted.length ? " \u00b7 datos m\u00e1s nuevos recibidos" : ""), "var(--gt)");
         if(adopted.length) softRefresh();
@@ -6783,12 +6923,15 @@ function closeEditModal(){document.getElementById("edit-session-modal").style.di
       }
       return c.from("wt_state").upsert(rows, { onConflict: "user_id,key" }).then(function(res){
         if(res.error){ status("Error al subir: " + res.error.message, "var(--rt)"); return; }
-        LS.setItem("wt-sb-lastsync", Date.now().toString());
+        safeSet("wt-sb-lastsync", Date.now().toString());
         status("Subido \u2713 " + rows.length + " bloques" +
                (adopted.length ? " \u00b7 datos m\u00e1s nuevos recibidos" : "") +
                " \u00b7 " + new Date().toLocaleTimeString(), "var(--gt)");
         if(adopted.length) softRefresh();
       });
+    }).catch(function(err){
+      applying = false;
+      if(!silent) status("Error al subir: " + friendly(err), "var(--rt)");
     });
   }
 
@@ -6796,38 +6939,43 @@ function closeEditModal(){document.getElementById("edit-session-modal").style.di
     var c = client();
     if(!c || !user) return Promise.resolve(false);
     if(!silent) status("Bajando\u2026");
-    return c.from("wt_state").select("key,value,updated_at").eq("user_id", user.id).then(function(res){
+    return waitHistReady().then(function(){
+      return c.from("wt_state").select("key,value,updated_at").eq("user_id", user.id);
+    }).then(function(res){
       if(res.error){ status("Error al bajar: " + res.error.message, "var(--rt)"); return false; }
       var remote = {};
       (res.data||[]).forEach(function(r){ remote[r.key] = r; });
       var changed = false, needPush = false;
       applying = true;
-      // Historial y borrados: se fusionan (no se pisan)
-      MERGE_KEYS.forEach(function(k){
-        var r = remote[k];
-        var local = LS.getItem(k);
-        if(local === null && !r) return;
-        var merged = mergeKey(k, local, r ? r.value : null);
-        if(merged !== local){
-          _set(k, merged);
-          _set(mtimeKey(k), Date.now().toString());
-          changed = true;
-        }
-        if(!r || r.value !== merged) needPush = true;
-      });
-      CLOUD_KEYS.forEach(function(k){
-        if(MERGE_KEYS.indexOf(k) >= 0) return;
-        var row = remote[k];
-        if(!row) return;
-        var remoteT = new Date(row.updated_at).getTime();
-        var localVal = LS.getItem(k);
-        if(remoteT > localMtime(k) && row.value !== localVal){
-          _set(k, row.value);
-          _set(mtimeKey(k), remoteT.toString());
-          changed = true;
-        }
-      });
-      applying = false;
+      try{
+        // Historial y borrados: se fusionan (no se pisan)
+        MERGE_KEYS.forEach(function(k){
+          var r = remote[k];
+          var local = readKey(k);
+          if(local === null && !r) return;
+          var merged = mergeKey(k, local, r ? r.value : null);
+          if(merged !== local){
+            writeKeyFromCloud(k, merged);
+            safeSet(mtimeKey(k), Date.now().toString());
+            changed = true;
+          }
+          if(!r || r.value !== merged) needPush = true;
+        });
+        CLOUD_KEYS.forEach(function(k){
+          if(MERGE_KEYS.indexOf(k) >= 0) return;
+          var row = remote[k];
+          if(!row) return;
+          var remoteT = new Date(row.updated_at).getTime();
+          var localVal = LS.getItem(k);
+          if(remoteT > localMtime(k) && row.value !== localVal){
+            safeSet(k, row.value);
+            safeSet(mtimeKey(k), remoteT.toString());
+            changed = true;
+          }
+        });
+      }finally{
+        applying = false;
+      }
       lastPull = Date.now();
       if(changed){
         status("Datos nuevos de la nube \u2713 actualizado \u00b7 " + new Date().toLocaleTimeString(), "var(--gt)");
@@ -6837,6 +6985,10 @@ function closeEditModal(){document.getElementById("edit-session-modal").style.di
       }
       if(needPush) setTimeout(function(){ push(true); }, 200);
       return changed;
+    }).catch(function(err){
+      applying = false;
+      if(!silent) status("Error al bajar: " + friendly(err), "var(--rt)");
+      return false;
     });
   }
 
@@ -6886,15 +7038,18 @@ function closeEditModal(){document.getElementById("edit-session-modal").style.di
       if(res.error) return false;
       var changed = false;
       applying = true;
-      (res.data||[]).forEach(function(row){
-        var t = new Date(row.updated_at).getTime();
-        if(t > localMtime(row.key) && row.value !== LS.getItem(row.key)){
-          _set(row.key, row.value);
-          _set(mtimeKey(row.key), t.toString());
-          changed = true;
-        }
-      });
-      applying = false;
+      try{
+        (res.data||[]).forEach(function(row){
+          var t = new Date(row.updated_at).getTime();
+          if(t > localMtime(row.key) && row.value !== LS.getItem(row.key)){
+            safeSet(row.key, row.value);
+            safeSet(mtimeKey(row.key), t.toString());
+            changed = true;
+          }
+        });
+      }finally{
+        applying = false;
+      }
       if(changed){
         if(!silent) status("Entrenamiento nuevo recibido \u2713", "var(--gt)");
         softRefresh();
