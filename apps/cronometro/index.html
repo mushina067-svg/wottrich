@@ -716,26 +716,26 @@ window._wtXlsxReady = function(){
 <script>
 // Session layouts share one source of truth across manual plans, templates and reports.
 var SESSION_LAYOUTS={
-  GLUCOLISIS:["warmup","estilos","activacion","serie"],
-  FOSFAGENO:["warmup","estilos","activacion","serie"],
-  "CONTROL DE TIEMPO":["warmup","activacion","serie"],
-  UMBRAL:["warmup","activacion","serie"]
+  "Velocidad máxima":["warmup","estilos","activacion","serie"],
+  "Potencia máxima":["warmup","estilos","activacion","serie"],
+  "Resistencia a la velocidad":["warmup","estilos","activacion","serie"],
+  "Resistencia a la potencia":["warmup","estilos","activacion","serie"]
 };
 function sessionKind(value){
   var v=String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
-  if(v.indexOf("GLUCOLISIS")===0)return "GLUCOLISIS";
-  if(v.indexOf("FOSFAGENO")===0)return "FOSFAGENO";
-  if(v.indexOf("CONTROL")===0)return "CONTROL DE TIEMPO";
-  if(v.indexOf("UMBRAL")===0)return "UMBRAL";
+  if(v.indexOf("VELOCIDAD MAXIMA")===0)return "Velocidad máxima";
+  if(v.indexOf("POTENCIA MAXIMA")===0)return "Potencia máxima";
+  if(v.indexOf("RESISTENCIA A LA VELOCIDAD")===0)return "Resistencia a la velocidad";
+  if(v.indexOf("RESISTENCIA A LA POTENCIA")===0)return "Resistencia a la potencia";
   return "";
 }
-function sessionSections(value){return (SESSION_LAYOUTS[sessionKind(value)]||["warmup","activacion","estilos","serie"]).slice();}
-function sessionSectionLabel(sec,value){return sec==="warmup"?"Calentamiento":sec==="estilos"?(sessionKind(value)==="FOSFAGENO"?"Técnica":"Estilos"):sec==="activacion"?"Activación":sessionKind(value)==="CONTROL DE TIEMPO"?"Test":"Serie";}
-function sessionBlockType(sec,value){if(sec==="estilos"&&sessionKind(value)==="FOSFAGENO")return "tecnica";return sec!=="serie"?sec:sessionKind(value)==="CONTROL DE TIEMPO"?"control":"velocity";}
+function sessionSections(value){return (SESSION_LAYOUTS[sessionKind(value)]||["warmup","estilos","activacion","serie"]).slice();}
+function sessionSectionLabel(sec){return sec==="warmup"?"Calentamiento":sec==="estilos"?"Estilos":sec==="activacion"?"Activación":"Serie";}
+function sessionBlockType(sec){return sec!=="serie"?sec:"velocity";}
 function timerTypeOptions(value){
-  var types=["GLUCOLISIS","FOSFAGENO","CONTROL DE TIEMPO","UMBRAL","Potencia / Fuerza en Agua","TECNICA/DESCARGA"];
+  var types=["Velocidad máxima","Potencia máxima","Resistencia a la velocidad","Resistencia a la potencia"];
   if(value&&types.indexOf(value)<0)types.push(value);
-  return '<option value="">Seleccionar tipo...</option>'+types.map(function(t){return '<option value="'+esc(t)+'"'+(value===t?' selected':'')+'>'+esc(t)+'</option>';}).join("");
+  return '<option value="">Seleccionar capacidad...</option>'+types.map(function(t){return '<option value="'+esc(t)+'"'+(value===t?' selected':'')+'>'+esc(t)+'</option>';}).join("");
 }
 function layoutValue(swid){var el=document.getElementById(swid?"mb-sestype-"+swid:"tpl-sestype");return el?el.value:"";}
 function sectionTransitionIndex(sec,value){return sessionSections(value).indexOf(sec)+1;}
